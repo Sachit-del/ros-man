@@ -7,7 +7,6 @@ export const isBasicEditor = (user) => (
     user
     && user.uid === BASIC_EDITOR_UID
     && user.email?.trim().toLowerCase() === BASIC_EDITOR_EMAIL
-    && user.emailVerified === true
   )
 )
 
@@ -20,15 +19,13 @@ export const getFirebaseErrorMessage = (error) => {
     'auth/too-many-requests': 'Too many sign-in attempts. Wait a moment and try again.',
     'auth/user-disabled': 'This account has been disabled.',
     'auth/email-already-in-use': 'An account already exists with this email address.',
-    'EMAIL_NOT_VERIFIED': 'Verify the account email address before signing in.',
-    'EMAIL_VERIFICATION_SENT': 'A verification email has been sent. Check your inbox and spam folder, verify the address, then sign in again.',
     'auth/unauthorized-domain': 'This site address is not authorized for Firebase sign-in. For local development, open the app at http://localhost:5173. For a deployed site, add its hostname in Firebase Console under Authentication, Settings, and Authorized domains.',
     'auth/api-key-not-valid': 'Firebase rejected the configured API key. Check VITE_FIREBASE_API_KEY and confirm it belongs to the rooster-tangent web app.',
     'auth/operation-not-allowed': 'This sign-in method is disabled in Firebase Authentication. Enable the selected provider in the rooster-tangent Firebase project.',
     'auth/popup-blocked': 'The browser blocked the Google sign-in window. Allow pop-ups for this site and try again.',
     'auth/popup-closed-by-user': 'Google sign-in was closed before it finished.',
     'auth/network-request-failed': 'Firebase sign-in could not reach the network. Check the connection and try again.',
-    'permission-denied': 'Firestore denied access. Use a verified administrator account or an employee email assigned to an employee record. Deploy firestore.rules to the rooster-tangent project with: firebase deploy --only firestore:rules --project rooster-tangent'
+    'permission-denied': 'Firestore denied access. Use a configured administrator account or an employee email assigned to an employee record. Deploy firestore.rules to the rooster-tangent project with: firebase deploy --only firestore:rules --project rooster-tangent'
   }
   return messages[error?.code] || messages[error?.message] || error?.message || 'Authentication could not be completed.'
 }
@@ -53,7 +50,6 @@ const firebaseConfig = {
 }
 
 let firebaseServicesPromise
-let signInInProgress = false
 
 export const initializeFirebase = () => {
   if (!firebaseServicesPromise) {
@@ -96,7 +92,6 @@ export const isAuthorizedAdmin = (user) => (
         && user.email?.trim().toLowerCase() === BASIC_EDITOR_EMAIL
       )
     )
-    && user.emailVerified === true
   )
 )
 
@@ -107,14 +102,13 @@ export const requireAuthorizedAdmin = (user) => {
   return user
 }
 
-const hasVerifiedEmailToken = (tokenResult, email) => (
-  tokenResult.claims.email?.toLowerCase() === email
-  && tokenResult.claims.email_verified === true
+const hasMatchingEmailToken = (tokenResult, email) => (
+  tokenResult.claims.email?.trim().toLowerCase() === email
 )
 
 const getEmployeeIdentity = async (user) => {
   const email = user.email?.trim().toLowerCase()
-  if (!email || !user.emailVerified) return null
+  if (!email) return null
   const { app } = await initializeFirebase()
   const firestoreSdk = await import('firebase/firestore')
   const db = firestoreSdk.getFirestore(app)
@@ -131,12 +125,10 @@ const getEmployeeIdentity = async (user) => {
 
 const hasAuthorizedAdminToken = (tokenResult) => (
   [ADMIN_EMAIL, BASIC_EDITOR_EMAIL].includes(tokenResult.claims.email?.trim().toLowerCase())
-  && tokenResult.claims.email_verified === true
 )
 
 const hasAuthorizedEditorToken = (tokenResult) => (
   tokenResult.claims.email?.toLowerCase() === BASIC_EDITOR_EMAIL
-  && tokenResult.claims.email_verified === true
 )
 
 export const isGoogleViewerToken = (tokenResult) => (
@@ -164,12 +156,9 @@ export const subscribeToAuthState = async (
 
       try {
         await user.reload()
-        if (!user.email || !user.emailVerified) {
-          if (signInInProgress) return
+        if (!user.email) {
           await signOut(auth)
-          onError(new Error(user.email
-            ? 'EMAIL_NOT_VERIFIED'
-            : 'The account does not provide an email address.'))
+          onError(new Error('The account does not provide an email address.'))
           return
         }
         const tokenResult = await user.getIdTokenResult(true)
@@ -182,7 +171,7 @@ export const subscribeToAuthState = async (
           return
         }
 
-        if (user.email && hasVerifiedEmailToken(tokenResult, user.email.trim().toLowerCase())) {
+        if (user.email && hasMatchingEmailToken(tokenResult, user.email.trim().toLowerCase())) {
           if (isGoogleViewerToken(tokenResult)) {
             onGoogleViewer(user)
             return
@@ -226,49 +215,26 @@ export const subscribeToAuthState = async (
 }
 
 export const signInWithGoogle = async () => {
-  signInInProgress = true
-  try {
-    const { auth, provider } = await initializeFirebase()
-    const { signInWithPopup, signOut } = await import('firebase/auth')
-    const result = await signInWithPopup(auth, provider)
-    if (!result.user.email || !result.user.emailVerified) {
-      await signOut(auth)
-      throw new Error(result.user.email
-        ? 'EMAIL_NOT_VERIFIED'
-        : 'The account does not provide an email address.')
-    }
-    return result.user
-  } finally {
-    signInInProgress = false
+  const { auth, provider } = await initializeFirebase()
+  const { signInWithPopup, signOut } = await import('firebase/auth')
+  const result = await signInWithPopup(auth, provider)
+  if (!result.user.email) {
+    await signOut(auth)
+    throw new Error('The account does not provide an email address.')
   }
+  return result.user
 }
 
 export const signInWithEmail = async (email, password) => {
   const cleanEmail = email.trim().toLowerCase()
-  signInInProgress = true
-  try {
-    const { auth } = await initializeFirebase()
-    const { signInWithEmailAndPassword, sendEmailVerification, signOut } = await import('firebase/auth')
-    const result = await signInWithEmailAndPassword(auth, cleanEmail, password)
-    await result.user.reload()
-    if (!result.user.email || !result.user.emailVerified) {
-      if (!result.user.email) {
-        await signOut(auth)
-        throw new Error('The account does not provide an email address.')
-      }
-      try {
-        await sendEmailVerification(result.user)
-      } catch (error) {
-        await signOut(auth)
-        throw error
-      }
-      await signOut(auth)
-      throw new Error('EMAIL_VERIFICATION_SENT')
-    }
-    return result.user
-  } finally {
-    signInInProgress = false
+  const { auth } = await initializeFirebase()
+  const { signInWithEmailAndPassword, signOut } = await import('firebase/auth')
+  const result = await signInWithEmailAndPassword(auth, cleanEmail, password)
+  if (!result.user.email) {
+    await signOut(auth)
+    throw new Error('The account does not provide an email address.')
   }
+  return result.user
 }
 
 export const signOutUser = async () => {

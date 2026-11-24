@@ -38,7 +38,6 @@ vi.mock('../config/firebase', () => ({
     || (
       user?.uid === 'krfw19HBNtY5BkhUiBnQaASCqkm2'
       && user?.email?.toLowerCase() === 'admin@gmail.com'
-      && user?.emailVerified === true
     )
   )),
   isBasicEditor: vi.fn((user) => (
@@ -60,7 +59,6 @@ vi.mock('../config/firebase', () => ({
       && !(
         user?.uid === 'krfw19HBNtY5BkhUiBnQaASCqkm2'
         && user?.email?.toLowerCase() === 'admin@gmail.com'
-        && user?.emailVerified === true
       )
     ) {
       throw new Error('Administrator authentication is required.')
@@ -303,11 +301,11 @@ describe('Firestore storage operations', () => {
     expect(firestore.batch.commit).toHaveBeenCalled()
   })
 
-  it('allows verified Google viewers to subscribe read-only to all workspace collections', async () => {
+  it('allows unverified Google viewers to subscribe read-only to all workspace collections', async () => {
     firestore.auth.currentUser = {
       uid: 'google-viewer',
       email: 'viewer@gmail.com',
-      emailVerified: true,
+      emailVerified: false,
       getIdTokenResult: vi.fn(async () => ({
         claims: { firebase: { sign_in_provider: 'google.com' } }
       }))
@@ -323,11 +321,11 @@ describe('Firestore storage operations', () => {
     unsubscribe()
   })
 
-  it('scopes employee listeners to their own roster records', async () => {
+  it('scopes unverified employee listeners to their own roster records', async () => {
     firestore.auth.currentUser = {
       uid: 'employee-user',
       email: 'employee@example.com',
-      emailVerified: true
+      emailVerified: false
     }
     const unsubscribe = await subscribeToRosterData({
       role: 'employee',

@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest'
 
 const firebaseAuthSdk = vi.hoisted(() => ({
   auth: {},
-  sendEmailVerification: vi.fn(),
+  signInWithPopup: vi.fn(),
   signInWithEmailAndPassword: vi.fn(),
   signOut: vi.fn()
 }))
@@ -18,7 +18,7 @@ vi.mock('firebase/auth', () => ({
   GoogleAuthProvider: class {
     setCustomParameters() {}
   },
-  sendEmailVerification: firebaseAuthSdk.sendEmailVerification,
+  signInWithPopup: firebaseAuthSdk.signInWithPopup,
   signInWithEmailAndPassword: firebaseAuthSdk.signInWithEmailAndPassword,
   signOut: firebaseAuthSdk.signOut
 }))
@@ -28,13 +28,17 @@ import {
   isAuthorizedAdmin,
   isBasicEditor,
   isGoogleViewerToken,
-  signInWithEmail
+  signInWithEmail,
+  signInWithGoogle
 } from './firebase'
 
 describe('isGoogleViewerToken', () => {
-  it('accepts verified Google-provider sign-in tokens only', () => {
+  it('accepts Google-provider tokens without requiring email verification', () => {
     expect(isGoogleViewerToken({
-      claims: { firebase: { sign_in_provider: 'google.com' } }
+      claims: {
+        email_verified: false,
+        firebase: { sign_in_provider: 'google.com' }
+      }
     })).toBe(true)
     expect(isGoogleViewerToken({
       claims: { firebase: { sign_in_provider: 'password' } }
@@ -43,22 +47,18 @@ describe('isGoogleViewerToken', () => {
 })
 
 describe('isAuthorizedAdmin', () => {
-  it('requires the primary administrator email to be verified', () => {
-    expect(isAuthorizedAdmin({
-      email: 'sachitmohite6@gmail.com',
-      emailVerified: true
-    })).toBe(true)
+  it('accepts the primary administrator email without email verification', () => {
     expect(isAuthorizedAdmin({
       email: 'sachitmohite6@gmail.com',
       emailVerified: false
-    })).toBe(false)
+    })).toBe(true)
   })
 
-  it('accepts the verified additional administrator only for its configured UID', () => {
+  it('accepts the additional administrator only for its configured UID', () => {
     expect(isAuthorizedAdmin({
       uid: 'krfw19HBNtY5BkhUiBnQaASCqkm2',
       email: 'admin@gmail.com',
-      emailVerified: true
+      emailVerified: false
     })).toBe(true)
     expect(isAuthorizedAdmin({
       uid: 'other-user',
@@ -68,23 +68,18 @@ describe('isAuthorizedAdmin', () => {
     expect(isAuthorizedAdmin({
       uid: 'krfw19HBNtY5BkhUiBnQaASCqkm2',
       email: 'admin@gmail.com',
-      emailVerified: false
-    })).toBe(false)
+      emailVerified: true
+    })).toBe(true)
   })
 })
 
 describe('isBasicEditor', () => {
-  it('accepts only the basic-editor UID and email', () => {
-    expect(isBasicEditor({
-      uid: 'krfw19HBNtY5BkhUiBnQaASCqkm2',
-      email: 'admin@gmail.com',
-      emailVerified: true
-    })).toBe(true)
+  it('accepts the basic-editor UID and email without email verification', () => {
     expect(isBasicEditor({
       uid: 'krfw19HBNtY5BkhUiBnQaASCqkm2',
       email: 'admin@gmail.com',
       emailVerified: false
-    })).toBe(false)
+    })).toBe(true)
     expect(isBasicEditor({
       uid: 'krfw19HBNtY5BkhUiBnQaASCqkm2',
       email: 'other@gmail.com',
@@ -99,12 +94,6 @@ describe('isBasicEditor', () => {
 })
 
 describe('getFirebaseErrorMessage', () => {
-  it('explains that an email verification link was sent', () => {
-    expect(getFirebaseErrorMessage(new Error('EMAIL_VERIFICATION_SENT'))).toContain(
-      'verification email has been sent'
-    )
-  })
-
   it('explains how to resolve an unauthorized Firebase hostname', () => {
     expect(getFirebaseErrorMessage({ code: 'auth/unauthorized-domain' })).toContain(
       'http://localhost:5173'
@@ -134,7 +123,7 @@ describe('getFirebaseErrorMessage', () => {
 })
 
 describe('signInWithEmail', () => {
-  it('sends a verification link and signs out an unverified account', async () => {
+  it('allows an unverified email/password account to sign in', async () => {
     vi.clearAllMocks()
     const user = {
       email: 'admin@gmail.com',
@@ -142,31 +131,29 @@ describe('signInWithEmail', () => {
       reload: vi.fn().mockResolvedValue(undefined)
     }
     firebaseAuthSdk.signInWithEmailAndPassword.mockResolvedValue({ user })
-    firebaseAuthSdk.sendEmailVerification.mockResolvedValue(undefined)
     firebaseAuthSdk.signOut.mockResolvedValue(undefined)
 
-    await expect(signInWithEmail('admin@gmail.com', 'test-password')).rejects.toThrow(
-      'EMAIL_VERIFICATION_SENT'
+    await expect(signInWithEmail('admin@gmail.com', 'test-password')).resolves.toBe(user)
+    expect(firebaseAuthSdk.signInWithEmailAndPassword).toHaveBeenCalledWith(
+      firebaseAuthSdk.auth,
+      'admin@gmail.com',
+      'test-password'
     )
-    expect(firebaseAuthSdk.sendEmailVerification).toHaveBeenCalledWith(user)
-    expect(firebaseAuthSdk.signOut).toHaveBeenCalledWith(firebaseAuthSdk.auth)
+    expect(firebaseAuthSdk.signOut).not.toHaveBeenCalled()
   })
+})
 
-  it('signs out and preserves the Firebase error when sending verification fails', async () => {
+describe('signInWithGoogle', () => {
+  it('allows a Google account to sign in without email verification', async () => {
     vi.clearAllMocks()
     const user = {
-      email: 'admin@gmail.com',
+      email: 'viewer@gmail.com',
       emailVerified: false,
       reload: vi.fn().mockResolvedValue(undefined)
     }
-    const verificationError = { code: 'auth/too-many-requests' }
-    firebaseAuthSdk.signInWithEmailAndPassword.mockResolvedValue({ user })
-    firebaseAuthSdk.sendEmailVerification.mockRejectedValue(verificationError)
-    firebaseAuthSdk.signOut.mockResolvedValue(undefined)
+    firebaseAuthSdk.signInWithPopup.mockResolvedValue({ user })
 
-    await expect(signInWithEmail('admin@gmail.com', 'test-password')).rejects.toBe(
-      verificationError
-    )
-    expect(firebaseAuthSdk.signOut).toHaveBeenCalledWith(firebaseAuthSdk.auth)
+    await expect(signInWithGoogle()).resolves.toBe(user)
+    expect(firebaseAuthSdk.signOut).not.toHaveBeenCalled()
   })
 })

@@ -10,7 +10,7 @@ export const UnauthorizedScreen = ({ attemptedEmail, onSignOut }) => {
         </div>
         <h1 className="text-xl font-bold text-slate-900 mb-2">Unauthorized Workspace Access</h1>
         <p className="text-sm text-slate-600 mb-6">
-          Sign in with a verified administrator account, or ask an administrator to assign your verified email to an employee record.
+          Sign in with an administrator account, or ask an administrator to assign your email to an employee record.
         </p>
 
         <div className="bg-slate-50 border border-slate-200 p-4 text-left mb-6 text-sm space-y-3">

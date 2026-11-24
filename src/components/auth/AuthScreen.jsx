@@ -69,7 +69,7 @@ export const AuthScreen = ({ authError = '' }) => {
             Continue with Google
           </button>
           <p className="mt-2 text-xs text-slate-500">
-            Any verified Google account can view the full roster. Google viewers have read-only access.
+            Any Google account can view the full roster. Google viewers have read-only access.
           </p>
           <div className="my-5 border-t border-slate-200" />
 

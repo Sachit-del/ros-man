@@ -85,11 +85,10 @@ const getEmployeeFirestore = async ({ user, employeeId, email }) => {
   if (
     !currentUser
     || currentUser.uid !== user.uid
-    || !currentUser.emailVerified
     || currentUser.email?.toLowerCase() !== email
     || !isValidId(employeeId)
   ) {
-    throw new Error('A verified assigned employee session is required.')
+    throw new Error('An assigned employee session is required.')
   }
   const sdk = await import('firebase/firestore')
   return { db: sdk.getFirestore(services.app), sdk }
@@ -394,11 +393,10 @@ export const subscribeToRosterData = async (access, onData, onError) => {
       if (
         !currentUser
         || currentUser.uid !== access.user.uid
-        || !currentUser.emailVerified
         || !tokenResult
         || !isGoogleViewerToken(tokenResult)
       ) {
-        throw new Error('A verified Google sign-in is required for viewer access.')
+        throw new Error('A Google sign-in is required for viewer access.')
       }
     }
     const sdk = await import('firebase/firestore')
