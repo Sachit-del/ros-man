@@ -1,0 +1,147 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function isAuthenticatedUser() {
+      return request.auth != null
+        && request.auth.token.email is string
+        && request.auth.token.email_verified == true;
+    }
+
+    function isAdministrator() {
+      return isAuthenticatedUser()
+        && request.auth.token.email == 'sachitmohite6@gmail.com';
+    }
+
+    function isBasicEditor() {
+      return isAuthenticatedUser()
+        && request.auth.uid == 'krfw19HBNtY5BkhUiBnQaASCqkm2'
+        && request.auth.token.email == 'admin@gmail.com';
+    }
+
+    function isWorkspaceManager() {
+      return isAdministrator() || isBasicEditor();
+    }
+
+    function isGoogleViewer() {
+      return isAuthenticatedUser()
+        && request.auth.token.firebase.sign_in_provider == 'google.com';
+    }
+
+    function employeeAccessPath() {
+      return /databases/$(database)/documents/employeeAccess/$(request.auth.token.email);
+    }
+
+    function employeeRecordPath(employeeId) {
+      return /databases/$(database)/documents/employees/$(employeeId);
+    }
+
+    function assignedEmployeePath() {
+      return employeeRecordPath(get(employeeAccessPath()).data.employeeId);
+    }
+
+    function editorEmployeeMappingMatchesAfterWrite(email, employeeId) {
+      return request.resource.data.keys().hasAll(['email', 'employeeId'])
+        && request.resource.data.keys().hasOnly(['email', 'employeeId'])
+        && request.resource.data.email == email
+        && request.resource.data.employeeId == employeeId
+        && existsAfter(employeeRecordPath(employeeId))
+        && getAfter(employeeRecordPath(employeeId)).data.email == email;
+    }
+
+    function isAssignedEmployee() {
+      return isAuthenticatedUser()
+        && request.auth.token.email != 'sachitmohite6@gmail.com'
+        && request.auth.uid != 'krfw19HBNtY5BkhUiBnQaASCqkm2'
+        && request.auth.token.email != 'admin@gmail.com'
+        && exists(employeeAccessPath())
+        && get(employeeAccessPath()).data.email == request.auth.token.email
+        && get(employeeAccessPath()).data.employeeId is string
+        && exists(assignedEmployeePath())
+        && get(assignedEmployeePath()).data.email == request.auth.token.email;
+    }
+
+    function assignedEmployeeId() {
+      return get(employeeAccessPath()).data.employeeId;
+    }
+
+    match /employeeAccess/{email} {
+      allow get: if isAdministrator()
+        || (isAuthenticatedUser() && request.auth.token.email == email);
+      allow list: if isWorkspaceManager();
+      allow create: if isAdministrator()
+        || (isBasicEditor()
+          && editorEmployeeMappingMatchesAfterWrite(email, request.resource.data.employeeId)
+          && !exists(/databases/$(database)/documents/employeeAccess/$(email)));
+      allow update: if isAdministrator()
+        || (isBasicEditor()
+          && editorEmployeeMappingMatchesAfterWrite(email, request.resource.data.employeeId));
+      allow delete: if isAdministrator()
+        || (isBasicEditor()
+          && existsAfter(employeeRecordPath(resource.data.employeeId))
+          && getAfter(employeeRecordPath(resource.data.employeeId)).data.email != email);
+    }
+
+    match /employees/{employeeId} {
+      allow get: if isWorkspaceManager()
+        || isGoogleViewer()
+        || (isAssignedEmployee()
+          && employeeId == assignedEmployeeId()
+          && resource.data.email == request.auth.token.email);
+      allow list: if isWorkspaceManager() || isGoogleViewer();
+      allow create, update: if isWorkspaceManager();
+      allow delete: if isAdministrator();
+    }
+
+    match /allocations/{allocationId} {
+      allow read: if isWorkspaceManager()
+        || isGoogleViewer()
+        || (isAssignedEmployee() && resource.data.employeeId == assignedEmployeeId());
+      allow create, update: if isWorkspaceManager();
+      allow delete: if isAdministrator();
+    }
+
+    match /leaves/{leaveId} {
+      allow read: if isWorkspaceManager()
+        || isGoogleViewer()
+        || (isAssignedEmployee() && resource.data.employeeId == assignedEmployeeId());
+      allow write: if isAdministrator();
+    }
+
+    match /compOffs/{compOffId} {
+      allow read: if isWorkspaceManager()
+        || isGoogleViewer()
+        || (isAssignedEmployee() && resource.data.employeeId == assignedEmployeeId());
+      allow write: if isAdministrator();
+    }
+
+    match /shiftOverrides/{overrideId} {
+      allow read: if isWorkspaceManager()
+        || isGoogleViewer()
+        || (isAssignedEmployee() && resource.data.employeeId == assignedEmployeeId());
+      allow write: if isAdministrator();
+    }
+
+    match /pods/{podId} {
+      allow read: if isWorkspaceManager() || isGoogleViewer() || isAssignedEmployee();
+      allow create, update: if isWorkspaceManager();
+      allow delete: if isAdministrator();
+    }
+
+    match /brands/{brandId} {
+      allow read: if isWorkspaceManager() || isGoogleViewer() || isAssignedEmployee();
+      allow create, update: if isWorkspaceManager();
+      allow delete: if isAdministrator();
+    }
+
+    match /processes/{processId} {
+      allow read: if isWorkspaceManager() || isGoogleViewer() || isAssignedEmployee();
+      allow create, update: if isWorkspaceManager();
+      allow delete: if isAdministrator();
+    }
+
+    match /holidays/{holidayId} {
+      allow read: if isWorkspaceManager() || isGoogleViewer() || isAssignedEmployee();
+      allow write: if isAdministrator();
+    }
+  }
+}
