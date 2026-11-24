@@ -27,7 +27,7 @@ export const getFirebaseErrorMessage = (error) => {
     'auth/popup-blocked': 'The browser blocked the Google sign-in window. Allow pop-ups for this site and try again.',
     'auth/popup-closed-by-user': 'Google sign-in was closed before it finished.',
     'auth/network-request-failed': 'Firebase sign-in could not reach the network. Check the connection and try again.',
-    'permission-denied': 'Firestore denied access. Use the administrator or basic-editor account, or an employee email assigned to an employee record. Deploy firestore.rules to the rooster-tangent project with: firebase deploy --only firestore:rules --project rooster-tangent'
+    'permission-denied': 'Firestore denied access. Use a verified administrator account or an employee email assigned to an employee record. Deploy firestore.rules to the rooster-tangent project with: firebase deploy --only firestore:rules --project rooster-tangent'
   }
   return messages[error?.code] || error?.message || 'Authentication could not be completed.'
 }
@@ -87,8 +87,13 @@ export const initializeFirebase = () => {
 export const isAuthorizedAdmin = (user) => (
   Boolean(
     user
-    && user.email
-    && user.email.toLowerCase() === ADMIN_EMAIL
+    && (
+      user.email?.trim().toLowerCase() === ADMIN_EMAIL
+      || (
+        user.uid === BASIC_EDITOR_UID
+        && user.email?.trim().toLowerCase() === BASIC_EDITOR_EMAIL
+      )
+    )
     && user.emailVerified === true
   )
 )
@@ -123,7 +128,7 @@ const getEmployeeIdentity = async (user) => {
 }
 
 const hasAuthorizedAdminToken = (tokenResult) => (
-  tokenResult.claims.email?.toLowerCase() === ADMIN_EMAIL
+  [ADMIN_EMAIL, BASIC_EDITOR_EMAIL].includes(tokenResult.claims.email?.trim().toLowerCase())
   && tokenResult.claims.email_verified === true
 )
 

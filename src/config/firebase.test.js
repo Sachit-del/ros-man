@@ -28,6 +28,24 @@ describe('isAuthorizedAdmin', () => {
       emailVerified: false
     })).toBe(false)
   })
+
+  it('accepts the verified additional administrator only for its configured UID', () => {
+    expect(isAuthorizedAdmin({
+      uid: 'krfw19HBNtY5BkhUiBnQaASCqkm2',
+      email: 'admin@gmail.com',
+      emailVerified: true
+    })).toBe(true)
+    expect(isAuthorizedAdmin({
+      uid: 'other-user',
+      email: 'admin@gmail.com',
+      emailVerified: true
+    })).toBe(false)
+    expect(isAuthorizedAdmin({
+      uid: 'krfw19HBNtY5BkhUiBnQaASCqkm2',
+      email: 'admin@gmail.com',
+      emailVerified: false
+    })).toBe(false)
+  })
 })
 
 describe('isBasicEditor', () => {

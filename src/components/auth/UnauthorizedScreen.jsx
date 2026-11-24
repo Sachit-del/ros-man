@@ -10,7 +10,7 @@ export const UnauthorizedScreen = ({ attemptedEmail, onSignOut }) => {
         </div>
         <h1 className="text-xl font-bold text-slate-900 mb-2">Unauthorized Workspace Access</h1>
         <p className="text-sm text-slate-600 mb-6">
-          Sign in with a verified administrator or editor account, or ask the administrator to assign your verified email to an employee record.
+          Sign in with a verified administrator account, or ask an administrator to assign your verified email to an employee record.
         </p>
 
         <div className="bg-slate-50 border border-slate-200 p-4 text-left mb-6 text-sm space-y-3">
@@ -23,7 +23,7 @@ export const UnauthorizedScreen = ({ attemptedEmail, onSignOut }) => {
             <span className="font-mono text-slate-800 font-semibold break-all">{ADMIN_EMAIL}</span>
           </div>
           <div className="flex flex-col sm:flex-row sm:justify-between gap-1">
-            <span className="text-slate-500 font-medium">Basic editor account</span>
+            <span className="text-slate-500 font-medium">Additional administrator account</span>
             <span className="font-mono text-slate-800 font-semibold break-all">{BASIC_EDITOR_EMAIL}</span>
           </div>
           <div className="flex flex-col sm:flex-row sm:justify-between gap-1">

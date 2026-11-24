@@ -35,6 +35,11 @@ vi.mock('../config/firebase', () => ({
   BASIC_EDITOR_EMAIL: 'admin@gmail.com',
   isAuthorizedAdmin: vi.fn((user) => (
     user?.email?.toLowerCase() === 'sachitmohite6@gmail.com'
+    || (
+      user?.uid === 'krfw19HBNtY5BkhUiBnQaASCqkm2'
+      && user?.email?.toLowerCase() === 'admin@gmail.com'
+      && user?.emailVerified === true
+    )
   )),
   isBasicEditor: vi.fn((user) => (
     user?.uid === 'krfw19HBNtY5BkhUiBnQaASCqkm2'
@@ -52,6 +57,11 @@ vi.mock('../config/firebase', () => ({
   requireAuthorizedAdmin: vi.fn((user) => {
     if (
       user?.email?.toLowerCase() !== 'sachitmohite6@gmail.com'
+      && !(
+        user?.uid === 'krfw19HBNtY5BkhUiBnQaASCqkm2'
+        && user?.email?.toLowerCase() === 'admin@gmail.com'
+        && user?.emailVerified === true
+      )
     ) {
       throw new Error('Administrator authentication is required.')
     }
@@ -164,10 +174,10 @@ describe('Firestore storage operations', () => {
     )
   })
 
-  it('allows the basic editor to be assigned as an employee', async () => {
+  it('allows the additional administrator to be assigned as an employee', async () => {
     const employee = {
-      id: 'employee-editor',
-      name: 'Basic Editor',
+      id: 'employee-additional-admin',
+      name: 'Additional Administrator',
       email: 'admin@gmail.com',
       role: 'Specialist',
       podId: 'pod-one',
@@ -177,7 +187,7 @@ describe('Firestore storage operations', () => {
     await expect(saveEntity('employees', employee)).resolves.toEqual(employee)
     expect(firestore.batch.set).toHaveBeenCalledWith(
       { collectionName: 'employeeAccess', id: 'admin@gmail.com' },
-      { email: 'admin@gmail.com', employeeId: 'employee-editor' }
+      { email: 'admin@gmail.com', employeeId: 'employee-additional-admin' }
     )
   })
 
@@ -195,27 +205,29 @@ describe('Firestore storage operations', () => {
     })).rejects.toThrow('This account is not permitted to change this roster record.')
   })
 
-  it('allows the basic editor to write permitted entities', async () => {
+  it('allows the additional administrator to use administrator-only operations', async () => {
     firestore.auth.currentUser = {
       uid: 'krfw19HBNtY5BkhUiBnQaASCqkm2',
       email: 'admin@gmail.com',
       emailVerified: true
     }
 
-    const process = {
-      id: 'process-cs',
-      name: 'Customer Support',
-      code: 'CS',
-      defaultMinStaff: 1
-    }
-    await expect(saveEntity('processes', process)).resolves.toEqual(process)
-    expect(firestore.setDoc).toHaveBeenCalledWith(
-      { collectionName: 'processes', id: 'process-cs' },
-      process
-    )
+    await expect(saveEntity('holidays', {
+      id: 'holiday-one',
+      date: '2025-01-01',
+      name: 'Holiday'
+    })).resolves.toMatchObject({ id: 'holiday-one' })
+    await expect(deleteEntity('processes', 'process-cs')).resolves.toBe('process-cs')
+    await expect(saveShiftOverride('employee-one', '2025-01-01', {
+      status: 'WORKING'
+    })).resolves.toMatchObject({
+      key: 'employee-one_2025-01-01',
+      override: { status: 'WORKING' }
+    })
+    await expect(clearToEmpty()).resolves.toEqual(createEmptyRosterData())
   })
 
-  it('creates an employee access mapping with an editor-created employee', async () => {
+  it('creates an employee access mapping with an additional-administrator-created employee', async () => {
     firestore.auth.currentUser = {
       uid: 'krfw19HBNtY5BkhUiBnQaASCqkm2',
       email: 'admin@gmail.com',
@@ -238,28 +250,7 @@ describe('Firestore storage operations', () => {
     expect(firestore.batch.commit).toHaveBeenCalledOnce()
   })
 
-  it('rejects basic-editor writes to privileged collections and entity deletion', async () => {
-    firestore.auth.currentUser = {
-      uid: 'krfw19HBNtY5BkhUiBnQaASCqkm2',
-      email: 'admin@gmail.com',
-      emailVerified: true
-    }
-
-    await expect(saveEntity('holidays', {
-      id: 'holiday-one',
-      date: '2025-01-01',
-      name: 'Holiday'
-    })).rejects.toThrow('This account is not permitted to change this roster record.')
-    await expect(deleteEntity('processes', 'process-cs')).rejects.toThrow(
-      'Administrator authentication is required.'
-    )
-    await expect(clearToEmpty()).rejects.toThrow('Administrator authentication is required.')
-    await expect(saveShiftOverride('employee-one', '2025-01-01', {
-      status: 'WORKING'
-    })).rejects.toThrow('Administrator authentication is required.')
-  })
-
-  it('allows the basic editor to subscribe to workspace data', async () => {
+  it('allows the additional administrator to subscribe to workspace data', async () => {
     firestore.auth.currentUser = {
       uid: 'krfw19HBNtY5BkhUiBnQaASCqkm2',
       email: 'admin@gmail.com',
@@ -267,7 +258,7 @@ describe('Firestore storage operations', () => {
     }
 
     const unsubscribe = await subscribeToRosterData({
-      role: 'basic_editor',
+      role: 'admin',
       user: firestore.auth.currentUser
     }, vi.fn(), vi.fn())
 
@@ -275,10 +266,11 @@ describe('Firestore storage operations', () => {
     unsubscribe()
   })
 
-  it('backfills employee access mappings for the basic editor', async () => {
+  it('backfills employee access mappings for the additional administrator', async () => {
     firestore.auth.currentUser = {
       uid: 'krfw19HBNtY5BkhUiBnQaASCqkm2',
-      email: 'admin@gmail.com'
+      email: 'admin@gmail.com',
+      emailVerified: true
     }
     const callbacks = []
     firestore.onSnapshot.mockImplementation((reference, onSnapshot) => {
@@ -292,7 +284,7 @@ describe('Firestore storage operations', () => {
     }
 
     await subscribeToRosterData({
-      role: 'basic_editor',
+      role: 'admin',
       user: firestore.auth.currentUser
     }, vi.fn(), vi.fn())
     callbacks.forEach((callback, index) => {

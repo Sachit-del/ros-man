@@ -9,7 +9,13 @@ service cloud.firestore {
 
     function isAdministrator() {
       return isAuthenticatedUser()
-        && request.auth.token.email == 'sachitmohite6@gmail.com';
+        && (
+          request.auth.token.email == 'sachitmohite6@gmail.com'
+          || (
+            request.auth.uid == 'krfw19HBNtY5BkhUiBnQaASCqkm2'
+            && request.auth.token.email == 'admin@gmail.com'
+          )
+        );
     }
 
     function isBasicEditor() {
