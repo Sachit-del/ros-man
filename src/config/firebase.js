@@ -157,6 +157,13 @@ export const subscribeToAuthState = async (
 
       try {
         await user.reload()
+        if (!user.email || !user.emailVerified) {
+          await signOut(auth)
+          onError(new Error(user.email
+            ? 'EMAIL_NOT_VERIFIED'
+            : 'The account does not provide an email address.'))
+          return
+        }
         const tokenResult = await user.getIdTokenResult(true)
         if (isAuthorizedAdmin(user) && hasAuthorizedAdminToken(tokenResult)) {
           onAuthorized(user)
