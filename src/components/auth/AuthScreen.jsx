@@ -19,9 +19,7 @@ export const AuthScreen = ({ authError = '' }) => {
       await operation()
     } catch (error) {
       const message = getFirebaseErrorMessage(error)
-      if (message === 'EMAIL_NOT_VERIFIED') {
-        setErrorMessage('Verify the account email address before signing in.')
-      } else if (message.startsWith('UNAUTHORIZED:')) {
+      if (message.startsWith('UNAUTHORIZED:')) {
         setErrorMessage('Unauthorized Workspace Access. Use an authorized account or an assigned employee email.')
       } else {
         setErrorMessage(message)
